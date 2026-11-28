@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { color, mx_fractal_noise_float, mx_noise_float, positionWorld, vec3, smoothstep, mix, float, positionLocal, fract, step } from 'three/tsl';
@@ -12,7 +13,6 @@ import {
   createFoundationPit,
   createMaterialStacks
 } from "./constructionProps";
-import { createBuildingSign } from './BuildingSign';
 
 export interface BuildingResult {
   group: THREE.Group;
@@ -25,7 +25,6 @@ function easeOutElastic(x: number): number {
   return x === 0 ? 0 : x === 1 ? 1 : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * c4) + 1;
 }
 
-// Add metadata to a mesh/group for timeline animation
 function tagReveal(obj: THREE.Object3D, start: number, end: number) {
   obj.userData.revealStart = start;
   obj.userData.revealEnd = end;
@@ -49,9 +48,9 @@ export function buildTower(config: {
 }): BuildingResult {
   const group = new THREE.Group();
   
-  // 1. Materials (The 4-Material Rule)
+  // 1. Materials
   const p = visualTokens.palette;
-  // TSL Procedural Concrete
+  
   const concreteMat = new MeshStandardNodeMaterial({ flatShading: true });
   const cBase = color(0xcccccc);
   const cSoot = color(0x555555);
@@ -61,7 +60,6 @@ export function buildTower(config: {
   concreteMat.colorNode = mix(cBase, cSoot, cDirt).add(cTone);
   concreteMat.roughnessNode = float(0.9);
 
-  // TSL Procedural Steel
   const steelMat = new MeshStandardNodeMaterial({ flatShading: true });
   const sBase = color(0x444455);
   const sRust = color(0x332211);
@@ -70,7 +68,6 @@ export function buildTower(config: {
   steelMat.roughnessNode = float(0.4);
   steelMat.metalnessNode = float(0.8);
 
-  // TSL Procedural Tech Glass
   const accentColor = parseInt(config.accent.replace('#', '0x'), 16) || p.nexus;
   const glassMat = new MeshStandardNodeMaterial({ 
     transparent: true, 
@@ -78,171 +75,280 @@ export function buildTower(config: {
     flatShading: true
   });
   
-  // Create a glowing grid for windows using positionLocal
-  // Multiplying by 2 means each 1 unit box gets 2 windows
   const gridX = step(0.1, fract(positionLocal.x.mul(3.0)));
   const gridY = step(0.1, fract(positionLocal.y.mul(3.0)));
   const gridZ = step(0.1, fract(positionLocal.z.mul(3.0)));
-  
-  // The window is lit if it's NOT on a grid line
-  // By multiplying all three, we ensure it only lights up in the center of the "panes"
   const isWindow = gridX.mul(gridY).mul(gridZ);
   
   glassMat.colorNode = mix(color(0x112233), color(accentColor), isWindow.mul(0.3));
-  // The emissive glow is controlled by the window grid
   glassMat.emissiveNode = mix(color(0x000000), color(accentColor).mul(0.5), isWindow);
   glassMat.roughnessNode = float(0.1);
   glassMat.metalnessNode = float(0.9);
-  const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, flatShading: true, emissive: accentColor, emissiveIntensity: 0.5 }); // Emissive Accent
+  
+  const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, flatShading: true, emissive: accentColor, emissiveIntensity: 0.5 });
+  const plantMat = new THREE.MeshStandardMaterial({ color: 0x2d4c1e, flatShading: true });
   
   // Base constants
-  const plazaSize = 6;
-  const foundationSize = 4.5;
-  const numFloors = 5;
-  const floorHeight = 1.6;
+  const plazaSize = 8;
+  const foundationSize = 6;
+  const numFloors = 9;
+  const floorHeight = 1.3;
 
-  // Track dynamic elements for the updatable
   const rotatingElements: THREE.Object3D[] = [];
   const animatableProps: THREE.Object3D[] = [];
+  const elevators: { car: THREE.Object3D, maxH: number }[] = [];
 
-  // --- STAGE 0.0 - 0.2: FOUNDATION & PLAZA ---
-  const plazaGeo = new THREE.BoxGeometry(plazaSize, 0.1, plazaSize);
-  const plaza = new THREE.Mesh(plazaGeo, concreteMat);
-  plaza.position.y = 0.05;
-  plaza.receiveShadow = true;
-  tagReveal(plaza, 0.0, 0.1);
-  group.add(plaza);
+  // --- STAGE 0.0 - 0.2: PLAZA & FOUNDATION ---
+  const plazaGroup = new THREE.Group();
+  
+  const plaza1 = new THREE.Mesh(new THREE.BoxGeometry(plazaSize, 0.1, plazaSize), concreteMat);
+  plaza1.position.y = 0.05;
+  plaza1.receiveShadow = true;
+  tagReveal(plaza1, 0.0, 0.05);
+  plazaGroup.add(plaza1);
+  
+  const plaza2 = new THREE.Mesh(new THREE.BoxGeometry(plazaSize - 1, 0.1, plazaSize - 1), concreteMat);
+  plaza2.position.y = 0.15;
+  plaza2.receiveShadow = true;
+  tagReveal(plaza2, 0.05, 0.1);
+  plazaGroup.add(plaza2);
+
+  // Planters and foliage in plaza
+  for(let x of [-1, 1]) {
+    for(let z of [-1, 1]) {
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 1), concreteMat);
+      planter.position.set(x * 3, 0.2, z * 3);
+      planter.castShadow = true;
+      tagReveal(planter, 0.08, 0.12);
+      plazaGroup.add(planter);
+
+      const bush = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), plantMat);
+      bush.position.set(x * 3, 0.5, z * 3);
+      bush.castShadow = true;
+      tagReveal(bush, 0.8, 0.9);
+      plazaGroup.add(bush);
+    }
+  }
 
   const foundation = new THREE.Mesh(new THREE.BoxGeometry(foundationSize, 0.4, foundationSize), concreteMat);
-  foundation.position.y = 0.3; 
+  foundation.position.y = 0.4; 
   foundation.castShadow = true; foundation.receiveShadow = true;
-  tagReveal(foundation, 0.05, 0.15);
-  group.add(foundation);
+  tagReveal(foundation, 0.1, 0.15);
+  plazaGroup.add(foundation);
+  
+  group.add(plazaGroup);
 
-  // --- STAGE 0.0 - 0.2: FOUNDATION & CRANE ---
+  // --- STAGE 0.0 - 0.2: CONSTRUCTION PROPS ---
   const constructionGroup = new THREE.Group();
   
   const pit = createFoundationPit(plazaSize, plazaSize);
-  tagTempProp(pit, 0.0, 0.2); // Pit is filled in once skeleton rises
+  tagTempProp(pit, 0.0, 0.2); 
   constructionGroup.add(pit);
 
   const fence = createChainlinkFence(plazaSize + 0.2, plazaSize + 0.2);
-  tagTempProp(fence, 0.0, 0.6); // Fence stays until mostly done
+  tagTempProp(fence, 0.0, 0.7);
   constructionGroup.add(fence);
 
-
-
   const truck = createDumpTruck();
-  truck.position.set(2, 0, 2);
-  tagTempProp(truck, 0.05, 0.4);
+  truck.position.set(3, 0, 3);
+  tagTempProp(truck, 0.05, 0.5);
   constructionGroup.add(truck);
   
   const stacks = createMaterialStacks();
-  stacks.position.set(-2.5, 0, 2.5); // Place them on the grass
-  tagTempProp(stacks, 0.0, 0.8); // Show during most of construction
+  stacks.position.set(-3.5, 0, 3.5); 
+  tagTempProp(stacks, 0.0, 0.8); 
   constructionGroup.add(stacks);
-  
-  // (Temp billboard removed per user request)
   
   group.add(constructionGroup);
 
   // --- STAGE 0.2 - 0.5: SKELETAL FRAME ---
+  // --- STAGE 0.4 - 0.7: GLASS SKIN & DETAILS ---
   const frameGroup = new THREE.Group();
-  let currentY = 0.5;
+  const skinGroup = new THREE.Group();
+  let currentY = 0.6;
+  
   for (let f = 0; f < numFloors; f++) {
-    const floorSize = 4.0 - (f * 0.4); 
+    // Tapering
+    const tier = Math.floor(f / 3);
+    const floorSize = foundationSize - (tier * 1.5);
     
-    // Core pillar
+    // Core
     const core = new THREE.Mesh(new THREE.BoxGeometry(floorSize * 0.5, floorHeight, floorSize * 0.5), concreteMat);
     core.position.y = currentY + floorHeight / 2;
     core.castShadow = true;
-    tagReveal(core, 0.2 + (f * 0.05), 0.3 + (f * 0.05));
+    tagReveal(core, 0.2 + (f * 0.02), 0.3 + (f * 0.02));
     frameGroup.add(core);
 
-    // Steel columns
+    // Columns
     for (let x of [-1, 1]) {
       for (let z of [-1, 1]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.1, floorHeight, 0.1), steelMat);
-        col.position.set(x * (floorSize/2 - 0.1), currentY + floorHeight / 2, z * (floorSize/2 - 0.1));
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.2, floorHeight, 0.2), steelMat);
+        col.position.set(x * (floorSize/2 - 0.2), currentY + floorHeight / 2, z * (floorSize/2 - 0.2));
         col.castShadow = true;
-        tagReveal(col, 0.25 + (f * 0.05), 0.35 + (f * 0.05));
+        tagReveal(col, 0.22 + (f * 0.02), 0.32 + (f * 0.02));
         frameGroup.add(col);
       }
+    }
+    
+    // Glass Skin
+    const glassFloor = new THREE.Mesh(new THREE.BoxGeometry(floorSize, floorHeight - 0.2, floorSize), glassMat);
+    glassFloor.position.y = currentY + floorHeight / 2;
+    glassFloor.castShadow = true;
+    tagReveal(glassFloor, 0.4 + (f * 0.02), 0.5 + (f * 0.02));
+    skinGroup.add(glassFloor);
+
+    // Floor plate separator
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(floorSize + 0.2, 0.2, floorSize + 0.2), steelMat);
+    plate.position.y = currentY;
+    plate.castShadow = true;
+    tagReveal(plate, 0.4 + (f * 0.02), 0.48 + (f * 0.02));
+    skinGroup.add(plate);
+    
+    // Neon trim
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(floorSize + 0.25, 0.05, floorSize + 0.25), accentMat);
+    trim.position.y = currentY + 0.1;
+    tagReveal(trim, 0.6 + (f * 0.02), 0.7 + (f * 0.02));
+    skinGroup.add(trim);
+    
+    // Balconies on specific floors
+    if (f % 3 === 2 && f < numFloors - 1) {
+      const balcony = new THREE.Mesh(new THREE.BoxGeometry(2, 0.1, 1), concreteMat);
+      balcony.position.set(0, currentY, floorSize/2 + 0.5);
+      balcony.castShadow = true;
+      tagReveal(balcony, 0.5 + (f * 0.02), 0.6 + (f * 0.02));
+      skinGroup.add(balcony);
+      
+      const bGlass = new THREE.Mesh(new THREE.BoxGeometry(2, 0.5, 1), glassMat);
+      bGlass.position.set(0, currentY + 0.25, floorSize/2 + 0.5);
+      tagReveal(bGlass, 0.55 + (f * 0.02), 0.65 + (f * 0.02));
+      skinGroup.add(bGlass);
     }
 
     currentY += floorHeight;
   }
+  
+  // Top floor plate
+  const topTier = Math.floor((numFloors - 1) / 3);
+  const roofSize = foundationSize - (topTier * 1.5);
+  const roofPlate = new THREE.Mesh(new THREE.BoxGeometry(roofSize + 0.2, 0.2, roofSize + 0.2), steelMat);
+  roofPlate.position.y = currentY;
+  tagReveal(roofPlate, 0.4 + (numFloors * 0.02), 0.5 + (numFloors * 0.02));
+  skinGroup.add(roofPlate);
+  
   group.add(frameGroup);
-
-  // --- STAGE 0.4 - 0.7: GLASS SKIN ---
-  const skinGroup = new THREE.Group();
-  currentY = 0.5;
-  for (let f = 0; f < numFloors; f++) {
-    const floorSize = 4.0 - (f * 0.4); 
-    
-    // Glass block surrounding the frame
-    const glassFloor = new THREE.Mesh(new THREE.BoxGeometry(floorSize, floorHeight - 0.1, floorSize), glassMat);
-    glassFloor.position.y = currentY + floorHeight / 2;
-    glassFloor.castShadow = true;
-    tagReveal(glassFloor, 0.4 + (f * 0.05), 0.55 + (f * 0.05));
-    skinGroup.add(glassFloor);
-
-    // Floor plate separator
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(floorSize + 0.1, 0.1, floorSize + 0.1), steelMat);
-    plate.position.y = currentY;
-    plate.castShadow = true;
-    tagReveal(plate, 0.4 + (f * 0.05), 0.5 + (f * 0.05));
-    skinGroup.add(plate);
-
-    currentY += floorHeight;
-  }
   group.add(skinGroup);
 
-  // --- STAGE 0.7 - 0.9: ROOFTOP CLUTTER (eBoy style) ---
+  // --- STAGE 0.7 - 0.9: ROOFTOP CLUTTER & HELIPAD ---
   const roofGroup = new THREE.Group();
-  const roofSize = 4.0 - ((numFloors - 1) * 0.4);
-  roofGroup.position.y = currentY;
+  roofGroup.position.y = currentY + 0.1;
 
-  // Roof plate
-  const roofPlate = new THREE.Mesh(new THREE.BoxGeometry(roofSize + 0.1, 0.1, roofSize + 0.1), steelMat);
-  tagReveal(roofPlate, 0.7, 0.8);
-  roofGroup.add(roofPlate);
-
-  // HVAC Units
-  for(let i=0; i<3; i++) {
-    const hvac = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.6), concreteMat);
-    hvac.position.set(-roofSize/2 + 0.5 + (i*0.5), 0.2, -roofSize/2 + 0.5);
-    hvac.castShadow = true;
-    tagReveal(hvac, 0.75 + (i*0.02), 0.85);
-    roofGroup.add(hvac);
-  }
+  // Helipad
+  const helipadBase = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.2, 16), concreteMat);
+  helipadBase.position.set(0, 0.1, 0);
+  tagReveal(helipadBase, 0.7, 0.75);
+  roofGroup.add(helipadBase);
+  
+  // Helipad 'H'
+  const hGroup = new THREE.Group();
+  const hMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true });
+  const hLeg1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 1.2), hMat);
+  hLeg1.position.set(-0.4, 0.22, 0);
+  const hLeg2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 1.2), hMat);
+  hLeg2.position.set(0.4, 0.22, 0);
+  const hCross = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.05, 0.2), hMat);
+  hCross.position.set(0, 0.22, 0);
+  hGroup.add(hLeg1, hLeg2, hCross);
+  tagReveal(hGroup, 0.75, 0.8);
+  roofGroup.add(hGroup);
 
   // Communications Array
   const antennaGroup = new THREE.Group();
-  antennaGroup.position.set(roofSize/2 - 0.5, 0.05, -roofSize/2 + 0.5); // Moved to back-right corner to not obscure logo
+  antennaGroup.position.set(roofSize/2 - 0.5, 0, -roofSize/2 + 0.5);
   tagReveal(antennaGroup, 0.8, 0.9);
   
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 2), steelMat);
-  mast.position.y = 1;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 2.5), steelMat);
+  mast.position.y = 1.25;
   mast.castShadow = true;
   antennaGroup.add(mast);
 
   const dish = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8, 0, Math.PI * 2, 0, Math.PI / 2), concreteMat);
   dish.rotation.x = -Math.PI / 4;
-  dish.position.y = 0.5;
+  dish.position.y = 0.8;
+  dish.position.z = 0.15;
   dish.castShadow = true;
   antennaGroup.add(dish);
-  rotatingElements.push(dish); // Spin the dish
+  rotatingElements.push(dish);
 
   roofGroup.add(antennaGroup);
   group.add(roofGroup);
 
+  // --- GLASS ELEVATOR ---
+  const elevatorGroup = new THREE.Group();
+  
+  const shaftGeo = new THREE.BoxGeometry(0.8, currentY - 0.6, 0.8);
+  const shaft = new THREE.Mesh(shaftGeo, glassMat);
+  // Move elevator to +X side (right side in iso view)
+  shaft.position.set(foundationSize/2 + 0.4, (currentY - 0.6) / 2 + 0.6, 0);
+  tagReveal(shaft, 0.45, 0.65);
+  elevatorGroup.add(shaft);
+
+  const car = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.6), accentMat);
+  car.position.set(foundationSize/2 + 0.4, 1, 0);
+  tagReveal(car, 0.6, 0.7);
+  elevatorGroup.add(car);
+  elevators.push({ car, maxH: currentY - 0.8 });
+
+  group.add(elevatorGroup);
+
+  // --- SIDE TOWER & SKYBRIDGE ---
+  // Move side tower to +Z side (front-left in iso view)
+  const sideTowerGroup = new THREE.Group();
+  const sideFloors = 4;
+  let sideY = 0.6;
+  const sideSize = 2.5;
+  
+  for(let f=0; f<sideFloors; f++) {
+    const core = new THREE.Mesh(new THREE.BoxGeometry(sideSize * 0.5, floorHeight, sideSize * 0.5), concreteMat);
+    core.position.set(0, sideY + floorHeight/2, foundationSize/2 + 1.5);
+    tagReveal(core, 0.3 + (f * 0.05), 0.4 + (f * 0.05));
+    sideTowerGroup.add(core);
+
+    const gFloor = new THREE.Mesh(new THREE.BoxGeometry(sideSize, floorHeight - 0.2, sideSize), glassMat);
+    gFloor.position.set(0, sideY + floorHeight/2, foundationSize/2 + 1.5);
+    tagReveal(gFloor, 0.45 + (f * 0.05), 0.55 + (f * 0.05));
+    sideTowerGroup.add(gFloor);
+
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(sideSize + 0.2, 0.2, sideSize + 0.2), steelMat);
+    plate.position.set(0, sideY, foundationSize/2 + 1.5);
+    tagReveal(plate, 0.45 + (f * 0.05), 0.5 + (f * 0.05));
+    sideTowerGroup.add(plate);
+
+    sideY += floorHeight;
+  }
+  group.add(sideTowerGroup);
+
+  const bridgeHeight = 0.6 + floorHeight * 2; 
+  // Bridge on Z axis
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.8, 2), glassMat);
+  bridge.position.set(0, bridgeHeight + 0.4, foundationSize/2);
+  tagReveal(bridge, 0.6, 0.7);
+  group.add(bridge);
+
+  const bridgeTrim = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 2.1), accentMat);
+  bridgeTrim.position.set(0, bridgeHeight, foundationSize/2);
+  tagReveal(bridgeTrim, 0.65, 0.75);
+  group.add(bridgeTrim);
+  
+  const bridgeTrimTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 2.1), accentMat);
+  bridgeTrimTop.position.set(0, bridgeHeight + 0.8, foundationSize/2);
+  tagReveal(bridgeTrimTop, 0.65, 0.75);
+  group.add(bridgeTrimTop);
+
   // --- STAGE 0.9 - 1.0: LIFE & ACCENTS ---
   const lifeGroup = new THREE.Group();
   
-  // Corporate floating sculpture on the plaza
-  const sculpture = new THREE.Mesh(new THREE.OctahedronGeometry(0.4), accentMat);
-  sculpture.position.set(-2.5, 1, 2.5); // Push it slightly further out from the core (-2 to 2)
+  const sculpture = new THREE.Mesh(new THREE.OctahedronGeometry(0.5), accentMat);
+  sculpture.position.set(-2.5, 1.2, 2.5);
   sculpture.castShadow = true;
   tagReveal(sculpture, 0.9, 1.0);
   lifeGroup.add(sculpture);
@@ -254,14 +360,14 @@ export function buildTower(config: {
 
   // --- ANIMATOR ENGINE ---
   const stageMap: Record<string, number> = {
-    idea: 0.2,       // Foundation & Pit
-    prototype: 0.45, // Skeleton up
-    shipped: 1.0,    // Skin up and temp props gone
-    landmark: 1.0    // Clutter & Life
+    idea: 0.2,       
+    prototype: 0.45, 
+    shipped: 1.0,    
+    landmark: 1.0    
   };
   
   let targetProgress = stageMap[config.stage] || 0.2;
-  let currentProgress = targetProgress; // Start fully built on page load
+  let currentProgress = targetProgress; 
 
   const updatable: Updatable & { setStage?: (stage: string) => void, setProgress?: (p: number) => void } = {
     setStage: (stage: string) => {
@@ -269,11 +375,11 @@ export function buildTower(config: {
     },
     setProgress: (progress: number) => {
       targetProgress = progress;
-      currentProgress = progress; // Instant jump for scrubbing
+      currentProgress = progress; 
     },
     update: (delta, time) => {
       // Linear scrub for smooth elastic playback
-      const speed = 0.3; // ~3.3 seconds for full 0 to 1 transition
+      const speed = 0.15; // Slower transition
       if (currentProgress < targetProgress) {
          currentProgress = Math.min(targetProgress, currentProgress + delta * speed);
       } else if (currentProgress > targetProgress) {
@@ -286,7 +392,6 @@ export function buildTower(config: {
           const { revealStart, revealEnd, baseScale, isTempProp } = child.userData;
           
           if (isTempProp) {
-            // Temp props pop in over 0.05 progress, stay at 1.0, then fade out over 0.05
             if (currentProgress < revealStart) {
               child.scale.setScalar(0);
             } else if (currentProgress >= revealStart && currentProgress <= revealEnd) {
@@ -298,7 +403,6 @@ export function buildTower(config: {
               child.scale.copy(baseScale).multiplyScalar(Math.max(0, t));
             }
           } else {
-            // Normal building components (grow over the entire start -> end window)
             if (currentProgress < revealStart) {
               child.scale.setScalar(0);
             } else if (currentProgress > revealEnd) {
@@ -318,16 +422,25 @@ export function buildTower(config: {
       });
 
       animatableProps.forEach(el => {
-        // Bobbing up and down
-        el.position.y = 1 + Math.sin((time || 0) * 2) * 0.1;
+        el.position.y = 1.2 + Math.sin((time || 0) * 2) * 0.1;
+      });
+
+      // 3. Elevators
+      elevators.forEach(el => {
+        // Only move elevator if fully revealed
+        if (currentProgress > 0.7) {
+            el.car.position.y = 1 + (Math.sin((time || 0) * 0.8) * 0.5 + 0.5) * (el.maxH - 1);
+        } else {
+            el.car.position.y = 1;
+        }
       });
     }
   };
 
   if (config.status === 'building') {
-    const craneData = createTowerCrane(9.0);
+    const craneData = createTowerCrane(14.0);
     const crane = craneData.group;
-    crane.position.set(2.5, 0, -2.5);
+    crane.position.set(3, 0, -3);
     crane.scale.set(1.4, 1.4, 1.4);
     constructionGroup.add(crane);
     

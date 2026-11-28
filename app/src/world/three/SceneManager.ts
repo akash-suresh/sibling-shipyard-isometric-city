@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WebGPURenderer, PostProcessing } from 'three/webgpu';
+import { WebGPURenderer, RenderPipeline } from 'three/webgpu';
 import { pass, mrt, output, emissive, normalView } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
@@ -50,7 +50,9 @@ export class SceneManager {
     this.camera.lookAt(0, 0, 0);
 
     this.renderer = new WebGPURenderer({ antialias: true, alpha: true });
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    const width = Math.max(1, container.clientWidth);
+    const height = Math.max(1, container.clientHeight);
+    this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.shadowMap.enabled = true;
     // WebGPURenderer in r185 automatically uses the correct color space (SRGB is default for output)
@@ -96,10 +98,9 @@ export class SceneManager {
     // Combine Output + Bloom, and multiply by AO (AO is stored in the red channel)
     const finalNode = outputPass.add(bloomNode).mul(aoNode.getTextureNode().r);
     
-    const postProcessing = new PostProcessing(this.renderer);
-    postProcessing.outputNode = finalNode;
-    // We attach the postProcessing instance to the class so we can call `.render()` on it later
-    (this as any).postProcessing = postProcessing;
+    const renderPipeline = new RenderPipeline(this.renderer);
+    renderPipeline.outputNode = finalNode;
+    (this as any).renderPipeline = renderPipeline;
 
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
@@ -130,7 +131,9 @@ export class SceneManager {
     this.camera.bottom = -frustumSize;
     this.camera.updateProjectionMatrix();
 
-    this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(width, height);
   }
 
   registerUpdatable(updatable: Updatable): void {
@@ -202,9 +205,9 @@ export class SceneManager {
   }
 
   async render(): Promise<void> {
-    const pp = (this as any).postProcessing;
-    if (pp) {
-      await pp.renderAsync();
+    const rp = (this as any).renderPipeline;
+    if (rp) {
+      await rp.render();
     } else {
       await this.renderer.renderAsync(this.scene, this.camera);
     }

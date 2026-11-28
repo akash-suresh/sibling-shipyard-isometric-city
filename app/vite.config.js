@@ -27,6 +27,22 @@ var saveProjectsPlugin = function () { return ({
                 }
             });
         });
+        server.middlewares.use('/api/save-layout', function (req, res) {
+            var body = '';
+            req.on('data', function (chunk) { return body += chunk; });
+            req.on('end', function () {
+                try {
+                    var filePath = path.resolve(_dirname, 'src/data/layout.json');
+                    fs.writeFileSync(filePath, JSON.stringify(JSON.parse(body), null, 2));
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ success: true }));
+                }
+                catch (e) {
+                    res.writeHead(500, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: String(e) }));
+                }
+            });
+        });
     }
 }); };
 export default defineConfig({

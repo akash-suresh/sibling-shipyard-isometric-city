@@ -102,7 +102,8 @@ export class BuildingFactory {
         // Move ground sign to the grass in front
         groundSign.position.set(0, 0.6, 4.5);
       } else if (project.building.archetype === 'tower') {
-        roofSign.position.set(0, 13.5 / 1.333, 0); 
+        // Place logo on the smaller side tower
+        roofSign.position.set(0, 7.5, 4.5); 
         // Move ground sign to the grass in front
         groundSign.position.set(2.0, 0.6, 3.5); 
         const baseScale = new THREE.Vector3(0.18 / 1.333, 0.18 / 1.333, 0.18 / 1.333);

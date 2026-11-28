@@ -64,6 +64,11 @@ export function ThreeShipyardCanvas({
     shipyard.position.set(-width / 2 + 1, 0, -depth / 2 + 1);
     manager.worldGroup.add(shipyard);
     if (shipyardUpdatable) {
+      const su = shipyardUpdatable as any;
+      if (su.setProgress) {
+        su.setProgress(0); // Force animation on load!
+        su.setStage('landmark');
+      }
       manager.registerUpdatable(shipyardUpdatable);
     }
 

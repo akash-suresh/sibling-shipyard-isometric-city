@@ -53,7 +53,7 @@ export function createBuildingSign(project: ProjectDefinition, forceText: boolea
           metalness: 0.5,
           emissive: 0xffffff,
           emissiveMap: texture,
-          emissiveIntensity: 0.3 // Glow!
+          emissiveIntensity: 1.5 // Glow stronger for night mode!
         })
       );
       
